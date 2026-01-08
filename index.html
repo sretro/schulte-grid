@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- 社交分享优化 -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="舒尔特方格专注力挑战">
+    <meta property="og:description" content="基于正态分布的专业评级，测测你的专注力能战胜多少同龄人？">
+    
+    <title>舒尔特方格专注力挑战</title>
+    
+    <!-- 使用 Tailwind CSS (注意：如果加载慢，建议挂载代理，或者直接发送文件) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        /* 移除 Google Fonts，改用系统字体，国内加载飞快 */
+        body {
+            font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+            touch-action: manipulation;
+        }
+
+        /* 动画：错误时的震动 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-4px); }
+            20%, 40%, 60%, 80% { transform: translateX(4px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* 动画：点击正确时的缩放 */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(0.90); opacity: 0.8; } 
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: pop 0.15s ease-out;
+        }
+
+        /* 倒计时动画 */
+        @keyframes countdown-pulse {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-countdown {
+            animation: countdown-pulse 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 惩罚时间浮动动画 */
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-20px); }
+        }
+        .penalty-text {
+            position: absolute;
+            color: #ef4444;
+            font-weight: bold;
+            font-size: 1.2rem;
+            pointer-events: none;
+            animation: float-up 0.8s ease-out forwards;
+            z-index: 50;
+            text-shadow: 1px 1px 0 #fff;
+        }
+
+        .no-select {
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        
+        #countdown-overlay {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col items-center py-6 px-4 text-slate-800">
+
+    <!-- 标题区域 -->
+    <header class="text-center mb-6">
+        <h1 class="text-3xl font-extrabold text-blue-600 tracking-tight">舒尔特专注力挑战</h1>
+        <p class="text-slate-500 text-sm mt-1">眼脑协调 · 视觉搜索 · 极速反应</p>
+    </header>
+
+    <!-- 设置面板 -->
+    <div id="setup-panel" class="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 transition-all duration-300">
+        
+        <div class="mb-5">
+            <label class="block text-sm font-semibold text-slate-700 mb-2">你的年龄 (用于排位常模匹配)</label>
+            <input type="number" id="age-input" value="25" min="5" max="100" class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition">
+            <p class="text-xs text-slate-400 mt-1">系统将根据你的年龄段匹配相应的评分标准</p>
+        </div>
+
+        <div class="mb-5">
+            <label class="block text-sm font-semibold text-slate-700 mb-2">网格难度</label>
+            <div class="grid grid-cols-4 gap-2">
+                <button onclick="selectGridSize(5)" class="grid-btn bg-blue-600 text-white py-2 rounded-lg font-bold shadow-md transition transform hover:scale-105" data-size="5">5x5</button>
+                <button onclick="selectGridSize(6)" class="grid-btn bg-white text-slate-600 border border-slate-200 py-2 rounded-lg font-bold hover:bg-slate-50 transition" data-size="6">6x6</button>
+                <button onclick="selectGridSize(7)" class="grid-btn bg-white text-slate-600 border border-slate-200 py-2 rounded-lg font-bold hover:bg-slate-50 transition" data-size="7">7x7</button>
+                <button onclick="selectGridSize(8)" class="grid-btn bg-white text-slate-600 border border-slate-200 py-2 rounded-lg font-bold hover:bg-slate-50 transition" data-size="8">8x8</button>
+            </div>
+        </div>
+
+        <div class="mb-6">
+            <label class="flex items-center space-x-3 cursor-pointer p-3 border border-slate-200 rounded-lg hover:bg-slate-50 transition">
+                <input type="checkbox" id="color-mode" class="w-5 h-5 text-blue-600 rounded focus:ring-blue-500">
+                <div>
+                    <span class="block text-sm font-bold text-slate-700">高强度干扰模式</span>
+                    <span class="block text-xs text-slate-500">使用高饱和度随机色彩，强效锻炼抗干扰能力</span>
+                </div>
+            </label>
+        </div>
+
+        <button onclick="prepareGame()" class="w-full bg-slate-900 text-white py-3.5 rounded-xl font-bold text-lg shadow-lg hover:bg-slate-800 active:scale-95 transition-all">开始挑战</button>
+    </div>
+
+    <!-- 游戏区域 -->
+    <div id="game-panel" class="hidden w-full max-w-lg flex-col items-center relative">
+        
+        <!-- 倒计时遮罩 -->
+        <div id="countdown-overlay" class="absolute inset-0 z-50 flex items-center justify-center rounded-xl hidden">
+            <div id="countdown-text" class="text-8xl font-black text-blue-600 drop-shadow-md">3</div>
+        </div>
+
+        <!-- 状态栏 -->
+        <div class="flex justify-between items-center w-full mb-4 bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+            <div class="text-center">
+                <p class="text-xs text-slate-400 uppercase font-bold tracking-wider">寻找</p>
+                <p id="next-target" class="text-3xl font-black text-blue-600 leading-none">1</p>
+            </div>
+            
+            <div class="text-center">
+                <p class="text-xs text-slate-400 uppercase font-bold tracking-wider">耗时</p>
+                <p id="timer-display" class="text-2xl font-mono font-bold text-slate-700 tabular-nums">0.00</p>
+            </div>
+
+            <button onclick="resetGame()" class="bg-red-50 text-red-500 px-3 py-1 rounded-lg text-sm font-bold hover:bg-red-100 transition">重置</button>
+        </div>
+
+        <!-- 网格容器 -->
+        <div id="grid-container" class="bg-white p-2 rounded-xl shadow-2xl w-full aspect-square relative no-select">
+            <!-- 格子将通过 JS 插入这里 -->
+        </div>
+
+        <p class="mt-4 text-slate-400 text-sm text-center">按顺序点击 <span class="font-bold text-slate-600">1</span> 到 <span id="max-target" class="font-bold text-slate-600">25</span> (点错+2秒)</p>
+    </div>
+
+    <!-- 结果弹窗 -->
+    <div id="result-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center transform transition-all scale-100">
+            
+            <div class="mb-2">
+                 <p class="text-xs font-bold text-slate-400 uppercase tracking-widest">专注力评估报告</p>
+                 <h2 id="rank-title" class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-600 mt-1">最强王者</h2>
+            </div>
+            
+            <div class="my-4 relative">
+                 <div class="text-5xl font-black text-slate-800 tracking-tighter" id="result-time-big">18.4s</div>
+                 <div class="text-sm font-bold text-green-600 mt-1" id="rank-percent">超越了 98.2% 的同龄人</div>
+            </div>
+
+            <p id="result-comment" class="text-sm text-slate-500 mb-6 bg-slate-50 p-3 rounded-lg leading-relaxed">
+                你的视觉搜索能力令人惊叹！
+            </p>
+
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-50 p-2 rounded-lg">
+                    <p class="text-xs text-slate-400">失误</p>
+                    <p id="result-mistakes" class="font-bold text-slate-700">0</p>
+                </div>
+                <div class="bg-slate-50 p-2 rounded-lg">
+                    <p class="text-xs text-slate-400">难度</p>
+                    <p id="result-difficulty" class="font-bold text-slate-700">5x5</p>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="shareResult()" class="flex-1 bg-amber-500 text-white py-3.5 rounded-xl font-bold shadow-lg hover:bg-amber-600 transition active:scale-95 flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
+                    </svg>
+                    炫耀一下
+                </button>
+                <button onclick="resetGame()" class="flex-1 bg-blue-600 text-white py-3.5 rounded-xl font-bold shadow-lg hover:bg-blue-700 transition active:scale-95">再次挑战</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 游戏状态 ---
+        let state = {
+            gridSize: 5,
+            numbers: [],
+            currentNumber: 1,
+            startTime: null,
+            timerInterval: null,
+            isGameActive: false, 
+            mistakes: 0,
+            penaltyTime: 0, 
+            age: 25,
+            colorMode: false
+        };
+
+        // 强干扰色盘
+        const vividColors = [
+            '#fca5a5', '#fdba74', '#fcd34d', '#86efac', 
+            '#67e8f9', '#93c5fd', '#d8b4fe', '#f9a8d4', 
+            '#e2e8f0', '#fff'
+        ];
+
+        // --- DOM 元素 ---
+        const setupPanel = document.getElementById('setup-panel');
+        const gamePanel = document.getElementById('game-panel');
+        const gridContainer = document.getElementById('grid-container');
+        const timerDisplay = document.getElementById('timer-display');
+        const nextTargetDisplay = document.getElementById('next-target');
+        const maxTargetDisplay = document.getElementById('max-target');
+        const resultModal = document.getElementById('result-modal');
+        const countdownOverlay = document.getElementById('countdown-overlay');
+        const countdownText = document.getElementById('countdown-text');
+        const gridBtns = document.querySelectorAll('.grid-btn');
+
+        function selectGridSize(size) {
+            state.gridSize = size;
+            gridBtns.forEach(btn => {
+                if(parseInt(btn.dataset.size) === size) {
+                    btn.classList.add('bg-blue-600', 'text-white', 'shadow-md', 'transform', 'scale-105');
+                    btn.classList.remove('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+                } else {
+                    btn.classList.remove('bg-blue-600', 'text-white', 'shadow-md', 'transform', 'scale-105');
+                    btn.classList.add('bg-white', 'text-slate-600', 'border', 'border-slate-200');
+                }
+            });
+        }
+
+        // --- 准备阶段 ---
+        function prepareGame() {
+            state.age = parseInt(document.getElementById('age-input').value) || 25;
+            state.colorMode = document.getElementById('color-mode').checked;
+            
+            state.currentNumber = 1;
+            state.mistakes = 0;
+            state.penaltyTime = 0;
+            state.isGameActive = false;
+            
+            const totalCells = state.gridSize * state.gridSize;
+            state.numbers = Array.from({length: totalCells}, (_, i) => i + 1);
+            
+            // 洗牌
+            for (let i = state.numbers.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [state.numbers[i], state.numbers[j]] = [state.numbers[j], state.numbers[i]];
+            }
+
+            renderGrid();
+            
+            setupPanel.classList.add('hidden');
+            gamePanel.classList.remove('hidden');
+            gamePanel.classList.add('flex');
+            resultModal.classList.add('hidden');
+            
+            maxTargetDisplay.textContent = totalCells;
+            nextTargetDisplay.textContent = 1;
+            timerDisplay.textContent = "0.00";
+
+            startCountdown();
+        }
+
+        function startCountdown() {
+            countdownOverlay.classList.remove('hidden');
+            let count = 3;
+            
+            function runStep() {
+                countdownText.classList.remove('animate-countdown');
+                void countdownText.offsetWidth; 
+                
+                if (count > 0) {
+                    countdownText.textContent = count;
+                    countdownText.classList.add('animate-countdown');
+                    count--;
+                    setTimeout(runStep, 800);
+                } else {
+                    countdownText.textContent = "GO!";
+                    countdownText.classList.add('animate-countdown');
+                    setTimeout(() => {
+                        countdownOverlay.classList.add('hidden');
+                        startGameLogic();
+                    }, 500);
+                }
+            }
+            runStep();
+        }
+
+        function startGameLogic() {
+            state.isGameActive = true;
+            state.startTime = Date.now();
+            state.timerInterval = setInterval(updateTimer, 30);
+        }
+
+        function renderGrid() {
+            gridContainer.innerHTML = '';
+            gridContainer.style.display = 'grid';
+            gridContainer.style.gridTemplateColumns = `repeat(${state.gridSize}, minmax(0, 1fr))`;
+            gridContainer.style.gap = state.gridSize > 6 ? '4px' : '8px';
+
+            state.numbers.forEach(num => {
+                const cell = document.createElement('div');
+                cell.textContent = num;
+                
+                let classes = 'flex items-center justify-center font-bold rounded-lg shadow-sm cursor-pointer border border-slate-200 select-none transition-transform active:scale-95';
+                
+                if(state.gridSize === 5) classes += ' text-3xl md:text-4xl';
+                else if(state.gridSize === 6) classes += ' text-2xl md:text-3xl';
+                else if(state.gridSize === 7) classes += ' text-xl md:text-2xl';
+                else classes += ' text-lg md:text-xl';
+
+                cell.className = classes;
+
+                if (state.colorMode) {
+                    const randomColor = vividColors[Math.floor(Math.random() * vividColors.length)];
+                    cell.style.backgroundColor = randomColor;
+                    cell.style.color = '#0f172a'; 
+                    cell.style.borderColor = 'transparent'; 
+                } else {
+                    cell.style.backgroundColor = 'white';
+                    cell.style.color = '#1e293b'; 
+                }
+
+                cell.onclick = (e) => handleCellClick(num, cell, e);
+                gridContainer.appendChild(cell);
+            });
+        }
+
+        function handleCellClick(num, cellElement, event) {
+            if (!state.isGameActive) return;
+
+            cellElement.classList.remove('animate-pop');
+            void cellElement.offsetWidth; 
+
+            if (num === state.currentNumber) {
+                state.currentNumber++;
+                cellElement.classList.add('animate-pop');
+                
+                if (state.currentNumber > state.gridSize * state.gridSize) {
+                    endGame();
+                } else {
+                    nextTargetDisplay.textContent = state.currentNumber;
+                }
+            } else {
+                state.mistakes++;
+                state.penaltyTime += 2; 
+                
+                cellElement.classList.add('bg-red-500', 'text-white', 'animate-shake'); 
+                setTimeout(() => {
+                    cellElement.classList.remove('bg-red-500', 'text-white', 'animate-shake');
+                }, 400);
+
+                showPenaltyText(event.clientX, event.clientY);
+            }
+        }
+
+        function showPenaltyText(x, y) {
+            const el = document.createElement('div');
+            el.className = 'penalty-text';
+            el.textContent = '+2s';
+            const safeX = Math.min(Math.max(x - 15, 10), window.innerWidth - 50);
+            el.style.left = safeX + 'px';
+            el.style.top = (y - 30) + 'px';
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 800);
+        }
+
+        function updateTimer() {
+            const now = Date.now();
+            const elapsed = (now - state.startTime) / 1000 + state.penaltyTime;
+            timerDisplay.textContent = elapsed.toFixed(2);
+        }
+
+        function endGame() {
+            state.isGameActive = false;
+            clearInterval(state.timerInterval);
+            
+            const now = Date.now();
+            const rawTime = (now - state.startTime) / 1000;
+            const finalTime = rawTime + state.penaltyTime;
+            
+            const resultData = calculateRealRank(finalTime);
+            
+            document.getElementById('result-time-big').textContent = finalTime.toFixed(2) + 's';
+            document.getElementById('result-mistakes').textContent = state.mistakes;
+            document.getElementById('result-difficulty').textContent = `${state.gridSize}x${state.gridSize}`;
+            
+            // 渲染结果
+            const rankTitle = document.getElementById('rank-title');
+            rankTitle.textContent = resultData.title;
+            rankTitle.className = "text-3xl font-black mt-1 " + resultData.colorClass;
+
+            const rankPercent = document.getElementById('rank-percent');
+            rankPercent.textContent = `超越了 ${resultData.percentile}% 的同龄人`;
+            
+            if(resultData.rawPercent < 50) rankPercent.className = "text-sm font-bold text-slate-400 mt-1";
+            else rankPercent.className = "text-sm font-bold text-green-600 mt-1";
+
+            document.getElementById('result-comment').textContent = resultData.comment;
+
+            resultModal.classList.remove('hidden');
+            resultModal.classList.add('flex');
+        }
+
+        function resetGame() {
+            clearInterval(state.timerInterval);
+            state.isGameActive = false;
+            setupPanel.classList.remove('hidden');
+            gamePanel.classList.add('hidden');
+            gamePanel.classList.remove('flex');
+            resultModal.classList.add('hidden');
+            resultModal.classList.remove('flex');
+            timerDisplay.textContent = "0.00";
+        }
+
+        function shareResult() {
+            const time = document.getElementById('result-time-big').textContent;
+            const title = document.getElementById('rank-title').textContent;
+            const percent = document.getElementById('rank-percent').textContent;
+            const diff = document.getElementById('result-difficulty').textContent;
+            
+            const text = `👀 舒尔特方格专注力大挑战\n\n🏆 获得称号：${title}\n⏱️ 最终耗时：${time} (${diff})\n📊 战绩评价：${percent}\n\n据说飞行员都在练这个，你也来试试？`;
+            
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            
+            try {
+                document.execCommand('copy');
+                const btn = document.querySelector('button[onclick="shareResult()"]');
+                const originalText = btn.innerHTML;
+                btn.innerHTML = '已复制！去分享';
+                btn.classList.add('bg-green-600', 'hover:bg-green-700');
+                btn.classList.remove('bg-amber-500', 'hover:bg-amber-600');
+                
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.classList.remove('bg-green-600', 'hover:bg-green-700');
+                    btn.classList.add('bg-amber-500', 'hover:bg-amber-600');
+                }, 2000);
+            } catch (err) {
+                alert('复制失败，请截图分享');
+            }
+            
+            document.body.removeChild(textarea);
+        }
+
+        // --- 排位算法 ---
+        function calculateRealRank(time) {
+            const age = state.age;
+            const totalCells = state.gridSize * state.gridSize;
+            
+            const userTPN = time / totalCells;
+
+            let meanTPN = 1.35; 
+            let sdTPN = 0.35;   
+
+            let ageFactor = 1.0;
+            if (age <= 6) { ageFactor = 2.5; sdTPN = 0.8; } 
+            else if (age <= 9) { ageFactor = 1.8; sdTPN = 0.6; } 
+            else if (age <= 12) { ageFactor = 1.4; } 
+            else if (age <= 16) { ageFactor = 1.1; } 
+            else if (age >= 60) { ageFactor = 1.5; sdTPN = 0.5; }
+
+            let gridComplexityFactor = 1.0;
+            if (state.gridSize === 6) gridComplexityFactor = 1.05;
+            if (state.gridSize === 7) gridComplexityFactor = 1.12;
+            if (state.gridSize === 8) gridComplexityFactor = 1.20;
+
+            const adjustedMean = meanTPN * ageFactor * gridComplexityFactor;
+            const zScore = (adjustedMean - userTPN) / sdTPN;
+            let percentile = standardNormalCDF(zScore) * 100;
+            
+            if (percentile > 99.9) percentile = 99.9;
+            if (percentile < 0.1) percentile = 0.1;
+
+            const formattedPercent = percentile.toFixed(1);
+
+            let title, comment, colorClass;
+
+            if (percentile >= 98) {
+                title = "⚡️ 登峰造极";
+                comment = `你的平均搜索速度为 ${userTPN.toFixed(2)}秒/字，这已经达到了职业级选手的反应阈值。绝大多数人无法跟上你的节奏。`;
+                colorClass = "text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-purple-600";
+            } else if (percentile >= 90) {
+                title = "🏆 最强王者";
+                comment = `非常强悍！你的注意力集中度远超常人，处理视觉信息的效率属于顶尖梯队。`;
+                colorClass = "text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-600";
+            } else if (percentile >= 75) {
+                title = "💎 钻石大师";
+                comment = `优秀！你的成绩显著优于平均水平，说明你的瞬时注意力和抗干扰能力都很强。`;
+                colorClass = "text-blue-600";
+            } else if (percentile >= 50) {
+                title = "🌟 黄金猎手";
+                comment = `表现不错，达到了平均线以上。通过每天 5 分钟的练习，你完全可以冲击更高排位。`;
+                colorClass = "text-indigo-600";
+            } else if (percentile >= 30) {
+                title = "🛡️ 白银守卫";
+                comment = `正常发挥。虽然没有特别快，但保持了基本的注意力连贯性。试着减少眼睛的回扫次数。`;
+                colorClass = "text-slate-600";
+            } else {
+                title = "🌱 潜力新星";
+                comment = `这是一个良好的开始。此时你的大脑正在适应这种搜索模式，坚持练习一周，速度通常能提升 30% 以上。`;
+                colorClass = "text-slate-500";
+            }
+
+            if (state.colorMode && percentile > 40) {
+                comment += " (在强干扰模式下取得此成绩尤为难得！)";
+            }
+
+            return { title, comment, colorClass, percentile: formattedPercent, rawPercent: percentile };
+        }
+
+        function standardNormalCDF(x) {
+            var t = 1 / (1 + .2316419 * Math.abs(x));
+            var d = .3989423 * Math.exp(-x * x / 2);
+            var prob = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+            if (x > 0) prob = 1 - prob;
+            return prob;
+        }
+    </script>
+</body>
+</html>
